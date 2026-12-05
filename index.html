@@ -2233,40 +2233,35 @@ function macroRow(label,val,goal,color){
   return '<div class="mrow"><div class="l"><b>'+label+'</b><span>'+r0(val)+' / '+r0(goal)+' g</span></div><div class="bar"><i style="width:'+pct+'%;background:'+color+'"></i></div></div>';
 }
 
+function scoreWeeks(t0,t1){
+  const now=wtNow(),mid=o=>new Date(weekDays(o)[0]+'T12:00').getTime()+3*WD,all=[];
+  for(let o=Math.min(150,Math.ceil((now-t0)/(7*WD))+2);o>=0;o--){const x=trScore(o),act=x.td>0||x.cm>0||x.sa>0||x.rd>0||x.m>0;all.push({o,t:mid(o),v:x.score,act})}
+  let st=0;
+  for(let o=150;o>=0;o--){const x=trScore(o);if(x.td>0||x.cm>0||x.sa>0||x.rd>0||x.m>0){st=o;break}}
+  return all.filter(q=>q.o<=st&&!(q.o===0&&!q.act)&&q.t>=t0-8*WD&&q.t<=t1+8*WD);
+}
 function scoreLayer(X,T,H,B,W,R,t0,t1,span){
-  const Y=v=>T+(100-v)/100*(H-T-B),now=wtNow(),mid=o=>new Date(weekDays(o)[0]+'T12:00').getTime()+3*WD;
-  const mo=Math.min(150,Math.ceil((now-t0)/(7*WD))+2),pts=[];
-  for(let o=mo;o>=0;o--){const t=mid(o);const v=trScore(o).score;if(o===0&&v===0)continue;if(t>=t0-8*WD&&t<=t1+8*WD)pts.push({t,v})}
-  const comp=[];for(let o=6;o>=1;o--)comp.push(trScore(o).score);
-  const n=comp.length,mx=(n-1)/2,my=comp.reduce((a,b)=>a+b,0)/n,den=comp.reduce((a,_,i)=>a+(i-mx)*(i-mx),0)||1,sl=comp.reduce((a,v,i)=>a+(i-mx)*(v-my),0)/den,ic=my-sl*mx;
-  const pr=k=>Math.max(0,Math.min(100,ic+sl*(n-1+k)));
-  trTrend={sl,next:Math.round(pr(2))};
+  const Y=v=>T+(100-v)/100*(H-T-B),pts=scoreWeeks(t0,t1);
   let g='';
   [0,50,100].forEach(v=>{g+='<text class="sax" x="'+(W-R+4)+'" y="'+(Y(v)+3)+'">'+v+'</text>'});
-  g+='<line class="spj" x1="'+X(mid(1))+'" y1="'+Y(pr(0))+'" x2="'+X(mid(-1))+'" y2="'+Y(pr(2))+'"/>';
   if(pts.length>1)g+='<polyline class="sln" points="'+pts.map(q=>X(q.t)+','+Y(q.v)).join(' ')+'"/>';
-  if(span<=130)pts.forEach(q=>{if(q.t>=t0&&q.t<=t1)g+='<circle class="sp" cx="'+X(q.t)+'" cy="'+Y(q.v)+'" r="3"/>'});
+  pts.forEach(q=>{if(q.t>=t0&&q.t<=t1)g+='<circle class="sp" cx="'+X(q.t)+'" cy="'+Y(q.v)+'" r="3"/>'});
   return g;
 }
 let hmMode='w';
 function trChart(){
   const W=340,H=190,L=34,R=10,T=10,B=22,now=wtNow(),[t0,t1]=wtTW||wtDefT(),span=(t1-t0)/WD;
   wtCur={t0,t1,lo:0,hi:100};
-  const mid=o=>new Date(weekDays(o)[0]+'T12:00').getTime()+3*WD,X=t=>L+(t-t0)/Math.max(1,t1-t0)*(W-L-R),Y=v=>T+(100-v)/100*(H-T-B);
-  const mo=Math.min(150,Math.ceil((now-t0)/(7*WD))+2),pts=[];
-  for(let o=mo;o>=0;o--){const t=mid(o);const v=trScore(o).score;if(o===0&&v===0)continue;if(t>=t0-8*WD&&t<=t1+8*WD)pts.push({o,t,v})}
-  const comp=[];for(let o=6;o>=1;o--)comp.push(trScore(o).score);
-  const n=comp.length,mx=(n-1)/2,my=comp.reduce((a,b)=>a+b,0)/n,den=comp.reduce((a,_,i)=>a+(i-mx)*(i-mx),0)||1,sl=comp.reduce((a,v,i)=>a+(i-mx)*(v-my),0)/den,ic=my-sl*mx;
-  const pr=k=>Math.max(0,Math.min(100,ic+sl*(n-1+k)));
+  const X=t=>L+(t-t0)/Math.max(1,t1-t0)*(W-L-R),Y=v=>T+(100-v)/100*(H-T-B),pts=scoreWeeks(t0,t1);
   let g='<svg viewBox="0 0 '+W+' '+H+'" width="100%">';
   [0,25,50,75,100].forEach(v=>{g+='<line class="gl" x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'"/><text x="'+(L-4)+'" y="'+(Y(v)+3)+'" text-anchor="end">'+v+'</text>'});
   if(now>=t0&&now<=t1)g+='<line x1="'+X(now)+'" x2="'+X(now)+'" y1="'+T+'" y2="'+(H-B)+'" stroke="var(--line)" stroke-dasharray="2 3"/>';
-  g+='<line class="pj" x1="'+X(mid(1))+'" y1="'+Y(pr(0))+'" x2="'+X(mid(-1))+'" y2="'+Y(pr(2))+'"/>';
-  if(pts.length>1)g+='<polyline class="ln" points="'+pts.map(q=>X(q.t)+','+Y(q.v)).join(' ')+'"/>';
-  if(span<=130)pts.forEach(q=>{if(q.t>=t0&&q.t<=t1)g+='<circle class="raw" cx="'+X(q.t)+'" cy="'+Y(q.v)+'" r="3"/>'});
+  if(pts.length>1)g+='<polyline class="sln" points="'+pts.map(q=>X(q.t)+','+Y(q.v)).join(' ')+'"/>';
+  pts.forEach(q=>{if(q.t>=t0&&q.t<=t1)g+='<circle class="sp" cx="'+X(q.t)+'" cy="'+Y(q.v)+'" r="3"/>'});
+  if(!pts.length)g+='<text x="'+(W/2)+'" y="'+(H/2)+'" text-anchor="middle">Noch keine Trainingswoche eingetragen</text>';
   const f=t=>new Date(t).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:span>200?'2-digit':undefined});
   g+='<text x="'+L+'" y="'+(H-6)+'">'+f(t0)+'</text><text x="'+((L+W-R)/2)+'" y="'+(H-6)+'" text-anchor="middle">'+f((t0+t1)/2)+'</text><text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end">'+f(t1)+'</text></svg>';
-  trTrend={sl,next:Math.round(pr(2))};return g;
+  return g;
 }
 let trTrend=null;
 function homeProgress(){
@@ -2281,8 +2276,7 @@ function homeProgress(){
     wtCtx={fn:trChart};
     h+='<div class="note" style="margin:0 0 4px"><span style="color:#ffd166">● Trainingsscore</span></div>'+rs+'<div id="wtchart">'+trChart()+'</div><div class="note">Das Gewicht erscheint hier in derselben Grafik, sobald du im Reiter Gewicht mindestens 2 Messungen eingetragen hast.</div>';
   }
-  const sl=trTrend?trTrend.sl:0,tx=sl>=2?'steigend':sl<=-2?'fallend':'stabil';
-  h+='<div class="note">Trainingstrend: '+tx+', Prognose nächste Woche etwa '+(trTrend?trTrend.next:0)+' von 100. Pink: Gewicht, hellblau gestrichelt: Gewichtsprognose, gelb: Trainingsscore, gelb gepunktet: Trend. Zwei Finger zoomen, ein Finger verschiebt.</div></div>';
+  h+='<div class="note">Pink: Gewicht, hellblau gestrichelt: Gewichtsprognose, gelb: Wochenscore aus dem Training (ab der ersten Woche mit Eintrag). Zwei Finger zoomen, ein Finger verschiebt.</div></div>';
   return h;
 }
 function pHome(){
@@ -2333,10 +2327,8 @@ function pNut(){
     const vs=m.u==='g'?r1(val):r0(val);
     h+='<div class="mrow"><div class="l"><b>'+m.l+'</b><span>'+vs+' / '+(lim?'max. ':'')+ref+' '+m.u+'</span></div><div class="bar"><i style="width:'+Math.min(100,pct)+'%;background:'+col+'"></i></div></div>';
   });
-  if(azOn){
-    AZV.filter(v=>v[0]!=='Vitamin C').forEach(v=>{const pc=v[1]/v[3]*100;h+='<div class="mrow"><div class="l"><b>'+v[0]+'</b><span>'+v[1]+' / '+v[3]+' '+v[2]+'</span></div><div class="bar"><i style="width:'+Math.min(100,pc)+'%;background:var(--acc)"></i></div></div>'});
-    h+='<div class="note">Die Vitamine A, B, D, E, K und Folsäure stammen aus der A-Z Tablette. Aus dem Essen werden sie nicht erfasst.</div>';
-  }
+  AZV.filter(v=>v[0]!=='Vitamin C').forEach(v=>{const x=azOn?v[1]:0,pc=x/v[3]*100;h+='<div class="mrow"><div class="l"><b>'+v[0]+'</b><span>'+x+' / '+v[3]+' '+v[2]+'</span></div><div class="bar"><i style="width:'+Math.min(100,pc)+'%;background:var(--acc)"></i></div></div>'});
+  h+='<div class="note">Die Vitamine A, B, D, E, K und Folsäure stammen aus der A-Z Tablette und zählen erst, wenn du sie als genommen markierst. Aus dem Essen werden sie nicht erfasst.</div>';
   h+='</div>';
   return h;
 }
