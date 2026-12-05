@@ -104,6 +104,7 @@ svg text{fill:var(--mute);font-size:10px}
 .chart .raw{fill:#ff5aa8;opacity:.9}
 .chart .ln{stroke-width:3}
 .chart .gt{stroke:#d3d6e6;stroke-width:1.5}
+.chart .sln{stroke:#ffd166;fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}.chart .spj{stroke:#ffd166;fill:none;stroke-width:2;stroke-dasharray:2 4;stroke-linecap:round}.chart circle.sp{fill:#ffd166}.chart .sax{fill:#ffd166}.chart .wax{fill:#ff8fbf}
 .chart circle{fill:var(--acc)}
 .chart .raw{fill:#ff5aa8}
 .kv{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
@@ -2232,13 +2233,28 @@ function macroRow(label,val,goal,color){
   return '<div class="mrow"><div class="l"><b>'+label+'</b><span>'+r0(val)+' / '+r0(goal)+' g</span></div><div class="bar"><i style="width:'+pct+'%;background:'+color+'"></i></div></div>';
 }
 
+function scoreLayer(X,T,H,B,W,R,t0,t1,span){
+  const Y=v=>T+(100-v)/100*(H-T-B),now=wtNow(),mid=o=>new Date(weekDays(o)[0]+'T12:00').getTime()+3*WD;
+  const mo=Math.min(150,Math.ceil((now-t0)/(7*WD))+2),pts=[];
+  for(let o=mo;o>=0;o--){const t=mid(o);const v=trScore(o).score;if(o===0&&v===0)continue;if(t>=t0-8*WD&&t<=t1+8*WD)pts.push({t,v})}
+  const comp=[];for(let o=6;o>=1;o--)comp.push(trScore(o).score);
+  const n=comp.length,mx=(n-1)/2,my=comp.reduce((a,b)=>a+b,0)/n,den=comp.reduce((a,_,i)=>a+(i-mx)*(i-mx),0)||1,sl=comp.reduce((a,v,i)=>a+(i-mx)*(v-my),0)/den,ic=my-sl*mx;
+  const pr=k=>Math.max(0,Math.min(100,ic+sl*(n-1+k)));
+  trTrend={sl,next:Math.round(pr(2))};
+  let g='';
+  [0,50,100].forEach(v=>{g+='<text class="sax" x="'+(W-R+4)+'" y="'+(Y(v)+3)+'">'+v+'</text>'});
+  g+='<line class="spj" x1="'+X(mid(1))+'" y1="'+Y(pr(0))+'" x2="'+X(mid(-1))+'" y2="'+Y(pr(2))+'"/>';
+  if(pts.length>1)g+='<polyline class="sln" points="'+pts.map(q=>X(q.t)+','+Y(q.v)).join(' ')+'"/>';
+  if(span<=130)pts.forEach(q=>{if(q.t>=t0&&q.t<=t1)g+='<circle class="sp" cx="'+X(q.t)+'" cy="'+Y(q.v)+'" r="3"/>'});
+  return g;
+}
 let hmMode='w';
 function trChart(){
   const W=340,H=190,L=34,R=10,T=10,B=22,now=wtNow(),[t0,t1]=wtTW||wtDefT(),span=(t1-t0)/WD;
   wtCur={t0,t1,lo:0,hi:100};
   const mid=o=>new Date(weekDays(o)[0]+'T12:00').getTime()+3*WD,X=t=>L+(t-t0)/Math.max(1,t1-t0)*(W-L-R),Y=v=>T+(100-v)/100*(H-T-B);
   const mo=Math.min(150,Math.ceil((now-t0)/(7*WD))+2),pts=[];
-  for(let o=mo;o>=0;o--){const t=mid(o);if(t>=t0-8*WD&&t<=t1+8*WD)pts.push({o,t,v:trScore(o).score})}
+  for(let o=mo;o>=0;o--){const t=mid(o);const v=trScore(o).score;if(o===0&&v===0)continue;if(t>=t0-8*WD&&t<=t1+8*WD)pts.push({o,t,v})}
   const comp=[];for(let o=6;o>=1;o--)comp.push(trScore(o).score);
   const n=comp.length,mx=(n-1)/2,my=comp.reduce((a,b)=>a+b,0)/n,den=comp.reduce((a,_,i)=>a+(i-mx)*(i-mx),0)||1,sl=comp.reduce((a,v,i)=>a+(i-mx)*(v-my),0)/den,ic=my-sl*mx;
   const pr=k=>Math.max(0,Math.min(100,ic+sl*(n-1+k)));
@@ -2254,20 +2270,20 @@ function trChart(){
 }
 let trTrend=null;
 function homeProgress(){
-  const p=S.profile;let h='<div class="card chart"><h3>Verlauf und Prognose</h3><div class="chips"><button class="pill'+(hmMode==='w'?' sel':'')+'" data-act="hmmode" data-v="w">Gewicht</button><button class="pill'+(hmMode==='t'?' sel':'')+'" data-act="hmmode" data-v="t">Trainingsscore</button>'+(wtTW||wtYW?'<button class="pill acc" data-act="wtreset">Zurücksetzen</button>':'')+'</div>';
-  if(hmMode==='w'){
-    if(S.weights.length>=2){
-      const ws=[...S.weights].sort((a,b)=>a.d<b.d?-1:1),ts=trendSeries(),tr=trendRate(),last=ws[ws.length-1],kgT=ts[ts.length-1].tr;
-      const rt=(tr&&tr.rate>=0.1)?tr.rate:effRate(),wk=rt>0.1?Math.min(52,Math.max(0,(kgT-p.goal)/rt)):0,end=new Date(last.d+'T12:00');end.setDate(end.getDate()+Math.round(wk*7));
-      wtCtx={ts,p,end};
-      h+='<div id="wtchart">'+chart(ts,p,end)+'</div><div class="note">Zwei Finger zoomen, ein Finger verschiebt. Pink: deine Einträge. Hellblau gestrichelt: Prognose. Grau: Zielgewicht.</div>';
-    }else{wtCtx=null;h+='<div class="note" style="margin-top:12px">Noch keine Kurve: Trage im Reiter Gewicht mindestens 2 Messungen ein, dann erscheint hier dein Verlauf mit Prognose.</div>'}
+  const p=S.profile;let h='<div class="card chart"><h3>Gesamtüberblick</h3>';
+  const rs=(wtTW||wtYW)?'<div class="chips"><button class="pill acc" data-act="wtreset">Zurücksetzen</button></div>':'';
+  if(S.weights.length>=2){
+    const ws=[...S.weights].sort((a,b)=>a.d<b.d?-1:1),ts=trendSeries(),tr=trendRate(),last=ws[ws.length-1],kgT=ts[ts.length-1].tr;
+    const rt=(tr&&tr.rate>=0.1)?tr.rate:effRate(),wk=rt>0.1?Math.min(52,Math.max(0,(kgT-p.goal)/rt)):0,end=new Date(last.d+'T12:00');end.setDate(end.getDate()+Math.round(wk*7));
+    wtCtx={ts,p,end,combo:1};
+    h+='<div class="note" style="margin:0 0 4px"><span style="color:#ff8fbf">● Gewicht in kg (links)</span> &nbsp; <span style="color:#ffd166">● Trainingsscore (rechts)</span></div>'+rs+'<div id="wtchart">'+chart(ts,p,end,1)+'</div>';
   }else{
     wtCtx={fn:trChart};
-    const svg=trChart(),sl=trTrend.sl,tx=sl>=2?'Trend: steigend (+'+r0(sl)+' Punkte pro Woche)':sl<=-2?'Trend: fallend ('+r0(sl)+' Punkte pro Woche)':'Trend: stabil';
-    h+='<div id="wtchart">'+svg+'</div><div class="note">'+tx+'. Prognose für nächste Woche: etwa '+trTrend.next+' von 100. Zwei Finger zoomen, ein Finger verschiebt. Die laufende Woche ist noch unvollständig.</div>';
+    h+='<div class="note" style="margin:0 0 4px"><span style="color:#ffd166">● Trainingsscore</span></div>'+rs+'<div id="wtchart">'+trChart()+'</div><div class="note">Das Gewicht erscheint hier in derselben Grafik, sobald du im Reiter Gewicht mindestens 2 Messungen eingetragen hast.</div>';
   }
-  return h+'</div>';
+  const sl=trTrend?trTrend.sl:0,tx=sl>=2?'steigend':sl<=-2?'fallend':'stabil';
+  h+='<div class="note">Trainingstrend: '+tx+', Prognose nächste Woche etwa '+(trTrend?trTrend.next:0)+' von 100. Pink: Gewicht, hellblau gestrichelt: Gewichtsprognose, gelb: Trainingsscore, gelb gepunktet: Trend. Zwei Finger zoomen, ein Finger verschiebt.</div></div>';
+  return h;
 }
 function pHome(){
   const pl=plan(),dd=day(cur),t=sumN(dd.e),bud=budget(cur,pl),rem=bud-t.k;
@@ -2351,10 +2367,10 @@ const WTR={w:['1 Woche',7],m:['1 Monat',30],h:['1 Halbjahr',182],y:['1 Jahr',365
 let wtRange='m',wtTW=null,wtYW=null,wtCur=null,wtCtx=null;
 const WD=864e5;
 function wtNow(){return new Date(TODAY+'T12:00').getTime()}
-function wtDefT(){if(tab==='home'){const n=wtNow();return hmMode==='t'?[n-53*WD,n+10*WD]:[n-14*WD,n+7*WD]}const days=WTR[wtRange][1],n=wtNow();return[n-days*WD,n+Math.round(days/2)*WD]}
+function wtDefT(){if(tab==='home'){const n=wtNow();return[n-14*WD,n+7*WD]}const days=WTR[wtRange][1],n=wtNow();return[n-days*WD,n+Math.round(days/2)*WD]}
 function wtClampT(t0,t1){const first=wtCtx&&wtCtx.ts?wtCtx.ts[0].t:wtCtx&&wtCtx.fn?wtNow()-WD*700:wtNow()-WD*30,n=wtNow();let w=Math.max(1.5*WD,Math.min(1100*WD,t1-t0));if(t0+w>n+800*WD)t0=n+800*WD-w;if(t0<first-w*0.6)t0=first-w*0.6;return[t0,t0+w]}
-function chart(ts,p,end){
-  const W=340,H=190,L=34,R=10,T=10,B=22;
+function chart(ts,p,end,combo){
+  const W=340,H=190,L=34,R=combo?30:10,T=10,B=22;
   const now=wtNow(),[t0,t1]=wtTW||wtDefT(),span_d=(t1-t0)/WD;
   const last=ts[ts.length-1],lastT=last.t,lastKg=last.kg;
   const ins=ts.filter(w=>w.t>=t0&&w.t<=t1);
@@ -2383,13 +2399,14 @@ function chart(ts,p,end){
   if(vis.length>1)s+='<polyline class="ln" points="'+vis.map(w=>X(w.t)+','+Y(w.kg)).join(' ')+'"/>';
   if(span_d<=45)ins.forEach(w=>{s+='<circle class="raw" cx="'+X(w.t)+'" cy="'+Y(w.kg)+'" r="3"/>'});
   if(!vis.length)s+='<text x="'+(W/2)+'" y="'+(H/2)+'" text-anchor="middle">Keine Einträge in diesem Zeitraum</text>';
+  if(combo)s+=scoreLayer(X,T,H,B,W,R,t0,t1,span_d);
   const f=t=>new Date(t).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:span_d>200?'2-digit':undefined});
   s+='<text x="'+L+'" y="'+(H-6)+'">'+f(t0)+'</text><text x="'+((L+W-R)/2)+'" y="'+(H-6)+'" text-anchor="middle">'+f((t0+t1)/2)+'</text><text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end">'+f(t1)+'</text></svg>';
   return s;
 }
 /* Verlauf: wischen = verschieben, zwei Finger = zoomen */
 (function(){const ptr=new Map();let g=null;
- const redraw=()=>{const c=document.getElementById('wtchart');if(c&&wtCtx)c.innerHTML=wtCtx.fn?wtCtx.fn():chart(wtCtx.ts,wtCtx.p,wtCtx.end)};
+ const redraw=()=>{const c=document.getElementById('wtchart');if(c&&wtCtx)c.innerHTML=wtCtx.fn?wtCtx.fn():chart(wtCtx.ts,wtCtx.p,wtCtx.end,wtCtx.combo)};
  const rect=()=>{const sv=document.querySelector('#wtchart svg');return sv?sv.getBoundingClientRect():{left:0,top:0,width:300,height:190}};
  const start=()=>{const r0=rect(),r={left:r0.left||0,top:r0.top||0,width:r0.width||300,height:r0.height||190},c=wtCur||{t0:0,t1:1,lo:0,hi:1};const pts=[...ptr.values()];
   g={n:pts.length,r,c:Object.assign({},c),moved:false,p0:pts.map(q=>({x:q.x,y:q.y}))};
